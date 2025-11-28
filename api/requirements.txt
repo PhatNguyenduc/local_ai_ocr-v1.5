@@ -1,0 +1,21 @@
+# api/requirements.txt
+# Dependencies for Local AI OCR API Server
+# Compatible with Study Agent
+
+# Web framework
+fastapi>=0.100.0
+uvicorn[standard]>=0.23.0
+python-multipart>=0.0.6
+
+# Ollama client
+ollama>=0.1.0
+
+# Image processing
+pillow>=10.0.0
+pymupdf>=1.23.0
+
+# Utilities
+pydantic>=2.0.0
+
+# For serving static files (extracted images)
+aiofiles>=23.0.0

@@ -1,0 +1,91 @@
+# Local AI OCR - Docker Compose
+# Bao gồm: Ollama server + OCR API server
+# Compatible with Study Agent - replaces Landing-AI OCR
+
+version: "3.8"
+
+services:
+  # ============== Ollama Server ==============
+  # Chạy AI models locally
+  ollama:
+    image: ollama/ollama:latest
+    container_name: local-ocr-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      # Persist models to avoid re-downloading
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    # GPU support (uncomment if you have NVIDIA GPU)
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ============== OCR API Server ==============
+  ocr-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: local-ocr-api
+    ports:
+      - "8001:8001"
+    volumes:
+      # Persist extracted images
+      - extracted_images:/app/extracted_images
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+      - OCR_MODEL=minicpm-v:8b
+      - MAX_FILE_SIZE=52428800
+      - EXTRACTED_IMAGES_DIR=/app/extracted_images
+      - API_BASE_URL=http://localhost:8001
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  # ============== Model Loader (Optional) ==============
+  # Automatically pull the OCR model on first start
+  model-loader:
+    image: curlimages/curl:latest
+    container_name: local-ocr-model-loader
+    depends_on:
+      ollama:
+        condition: service_healthy
+    # Pull the model if not exists
+    command: >
+      sh -c "
+        echo 'Checking if model exists...' &&
+        curl -s http://ollama:11434/api/tags | grep -q 'minicpm-v' ||
+        (echo 'Pulling minicpm-v:8b model...' && 
+         curl -X POST http://ollama:11434/api/pull -d '{\"name\": \"minicpm-v:8b\"}' &&
+         echo 'Model pulled successfully!')
+      "
+    restart: "no"
+
+volumes:
+  ollama_data:
+    driver: local
+  extracted_images:
+    driver: local
+
+networks:
+  default:
+    name: local-ocr-network
